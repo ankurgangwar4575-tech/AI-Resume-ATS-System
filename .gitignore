@@ -17,7 +17,7 @@ anaconda_projects
 .env
 .env.*
 !.env.example
-
+finetuned-bert
 
 models/*.tmp
 models/*.log
