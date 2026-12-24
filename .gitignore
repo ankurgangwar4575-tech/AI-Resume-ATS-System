@@ -11,7 +11,7 @@ htmlcov/
 venv/
 env/
 ENV/
-
+anaconda_projects
 .ipynb_checkpoints/
 
 .env
@@ -36,9 +36,6 @@ Thumbs.db
 
 __pycache__/
 
-
-# Datasets
-*.csv
 
 # Logs
 *.log
