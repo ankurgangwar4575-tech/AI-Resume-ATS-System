@@ -18,7 +18,7 @@ def _auth_headers(access_token: str) -> Dict[str, str]:
 
 
 def health_check() -> Dict[str, Any]:
-    response = requests.get(f"{_backend_url()}/api/v1/health", timeout=10)
+    response = requests.get(f"{_backend_url()}/api/v1/health", timeout=5)
     response.raise_for_status()
     return response.json()
 

@@ -49,6 +49,8 @@ FastAPI backend (backend/main.py)
 
 The frontend and backend run as separate local processes. In a deployment, each process must be hosted or started by a platform that supports both services. The frontend needs the backend URL in Streamlit secrets when the API is not at `http://localhost:8000`.
 
+> **Deployment status:** The Streamlit frontend may be online while the FastAPI backend is unavailable. The frontend checks the API on startup and displays a warning when it cannot reach the backend. Resume analysis, history, and PDF export require a running backend.
+
 ## 📊 Scoring Overview
 
 The backend combines these weighted components. The weights are defined in `backend/core/config.py`.

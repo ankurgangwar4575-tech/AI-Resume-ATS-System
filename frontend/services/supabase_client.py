@@ -1,10 +1,13 @@
 import os
 import logging
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from uuid import uuid4
 import tomllib
 from typing import Any, Dict
 import streamlit as st
-from supabase import Client, create_client
+from supabase import Client, ClientOptions, create_client
+from supabase_auth import SyncSupportedStorage
 
 logger = logging.getLogger("ats_resume_scorer")
 
@@ -62,17 +65,35 @@ def _missing_config() -> str | None:
     return None
 
 @st.cache_resource
-def _cached_client(url: str, anon_key: str) -> Client:
-    """Keep auth storage alive across Streamlit reruns for PKCE callbacks."""
-    return create_client(url, anon_key)
+def _oauth_flow_store() -> dict[str, dict[str, str]]:
+    """Keep independent PKCE verifiers across Streamlit's OAuth page reload."""
+    return {}
+
+
+class _FlowStorage(SyncSupportedStorage):
+    def __init__(self, items: dict[str, str]):
+        self.items = items
+
+    def get_item(self, key: str) -> str | None:
+        return self.items.get(key)
+
+    def set_item(self, key: str, value: str) -> None:
+        self.items[key] = value
+
+    def remove_item(self, key: str) -> None:
+        self.items.pop(key, None)
+
+
+def _make_client(url: str, anon_key: str, storage: SyncSupportedStorage) -> Client:
+    return create_client(url, anon_key, options=ClientOptions(storage=storage))
 
 
 def get_client() -> Client | None:
-    """Get the cached client for the current Supabase configuration."""
+    """Create a normal Supabase client for non-OAuth auth operations."""
     url, anon_key = _supabase_config()
     if not url or not anon_key:
         return None
-    return _cached_client(url, anon_key)
+    return create_client(url, anon_key)
 
 
 def _session_dict(session, user) -> Dict[str, Any]:
@@ -121,24 +142,38 @@ def google_oauth_url() -> Dict[str, Any]:
     if err:
         return {"error": err}
     try:
-        resp = get_client().auth.sign_in_with_oauth(
+        url, anon_key = _supabase_config()
+        flow_id = uuid4().hex
+        storage = _oauth_flow_store().setdefault(flow_id, {})
+        flow_client = _make_client(url, anon_key, _FlowStorage(storage))
+        redirect_parts = urlsplit(_oauth_redirect_url())
+        redirect_query = dict(parse_qsl(redirect_parts.query, keep_blank_values=True))
+        redirect_query["oauth_flow"] = flow_id
+        redirect_to = urlunsplit(
+            redirect_parts._replace(query=urlencode(redirect_query))
+        )
+        resp = flow_client.auth.sign_in_with_oauth(
             {
                 "provider": "google",
-                "options": {"redirect_to": _oauth_redirect_url()},
+                "options": {"redirect_to": redirect_to},
             }
         )
-        return {"url": resp.url}
+        return {"url": resp.url, "flow_id": flow_id}
     except Exception as exc:
         logger.warning(f"oauth url generation failed: {exc}")
         return {"error": _humanize(exc)}
 
 
-def exchange_code_for_session(auth_code: str) -> Dict[str, Any]:
+def exchange_code_for_session(auth_code: str, flow_id: str | None) -> Dict[str, Any]:
     """Called once after the OAuth provider redirects back with `?code=...`."""
     err = _missing_config()
     if err:
         return {"error": err}
-    client = get_client()
+    url, anon_key = _supabase_config()
+    if not flow_id or flow_id not in _oauth_flow_store():
+        return {"error": "Google sign-in session expired. Start Google sign-in again."}
+    storage = _FlowStorage(_oauth_flow_store()[flow_id])
+    client = _make_client(url, anon_key, storage)
     try:
         resp = client.auth.exchange_code_for_session(
             {
@@ -152,6 +187,8 @@ def exchange_code_for_session(auth_code: str) -> Dict[str, Any]:
     except Exception as exc:
         logger.warning(f"exchange_code_for_session failed: {exc}")
         return {"error": _humanize(exc)}
+    finally:
+        _oauth_flow_store().pop(flow_id, None)
 
 
 def sign_out() -> None:

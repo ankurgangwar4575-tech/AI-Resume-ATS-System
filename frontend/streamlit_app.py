@@ -26,9 +26,12 @@ for key, default in [
 if not st.session_state.access_token and "code" in st.query_params:
     from frontend.services import supabase_client
 
-    result = supabase_client.exchange_code_for_session(st.query_params["code"])
+    result = supabase_client.exchange_code_for_session(
+        st.query_params["code"], st.query_params.get("oauth_flow")
+    )
 
     st.query_params.clear()
+    st.session_state.pop("google_oauth", None)
     if "error" in result:
         st.session_state.auth_error = f"Google sign-in failed: {result['error']}"
     else:
@@ -49,6 +52,24 @@ def load_css():
 
 
 st.markdown(load_css(), unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def backend_is_reachable() -> bool:
+    from frontend.services import api_client
+
+    try:
+        api_client.health_check()
+        return True
+    except Exception:
+        return False
+
+
+if not backend_is_reachable():
+    st.warning(
+        "Backend API is not deployed or is currently unreachable. Resume analysis, "
+        "history, and PDF export will not work until the FastAPI backend is running."
+    )
 
 if "current_view" not in st.session_state:
     st.session_state.current_view = "landing"
@@ -142,7 +163,9 @@ with st.sidebar:
             unsafe_allow_html=True,
         )
 
-        oauth = supabase_client.google_oauth_url()
+        if "google_oauth" not in st.session_state:
+            st.session_state.google_oauth = supabase_client.google_oauth_url()
+        oauth = st.session_state.google_oauth
         if "error" in oauth:
             st.caption(f"Google sign-in unavailable: {oauth['error']}")
         else:
