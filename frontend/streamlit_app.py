@@ -79,7 +79,7 @@ with st.sidebar:
 
     if st.session_state.access_token:
         st.caption(f"Signed in as **{st.session_state.user_email}**")
-        if st.button("Sign out", use_container_width=True):
+        if st.button("Sign Out", use_container_width=True):
             supabase_client.sign_out()
             for k in ("access_token", "refresh_token", "user_id", "user_email"):
                 st.session_state[k] = None
@@ -92,7 +92,7 @@ with st.sidebar:
             st.info(st.session_state.auth_info)
             st.session_state.auth_info = None
 
-        tab_in, tab_up = st.tabs(["Sign in", "Sign up"])
+        tab_in, tab_up = st.tabs(["Sign In", "Sign Up"])
 
         with tab_in:
             email = st.text_input(
@@ -101,7 +101,7 @@ with st.sidebar:
             password = st.text_input(
                 "Password", placeholder="Enter your password", type="password", key="signin_pw"
             )
-            if st.button("Sign in", use_container_width=True, key="signin_submit"):
+            if st.button("Sign In", use_container_width=True, key="signin_submit"):
                 result = supabase_client.sign_in_with_password(email, password)
                 if "error" in result:
                     st.session_state.auth_error = result["error"]
