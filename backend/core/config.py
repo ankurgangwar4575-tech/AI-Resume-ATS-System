@@ -19,7 +19,7 @@ APP_TITLE = "ATS RESUME ANALYZER API"
 APP_VERSION = "1.0.0"
 APP_DESCRIPTION = "analyse resumes against job description using nlp + ml"
 
-ALLOWED_ORIGINS = ["https://appapppy-ktwxupi73vqhjzweksze9d.streamlit.app/"]
+ALLOWED_ORIGINS = ["https://ai-resumee-system.streamlit.app/"]
 
 MAX_FILE_SIZE_MB = 5
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
