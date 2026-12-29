@@ -1,6 +1,7 @@
 import os
 import logging
 from pathlib import Path
+import tomllib
 from typing import Any, Dict
 import streamlit as st
 from supabase import Client, create_client
@@ -17,38 +18,61 @@ except ImportError:
 
 
 def _secret(key: str, section: str = "supabase") -> str:
-    """Read from env first, then fall back to st.secrets[section][key]."""
-    val = os.getenv(key, "")
+    """Read environment, Streamlit secrets, then the frontend secrets file."""
+    val = os.getenv(key, "").strip()
     if val:
         return val
     try:
-        return st.secrets[section][key]
+        val = str(st.secrets.get(section, {}).get(key, "")).strip()
+        if not val:
+            val = str(st.secrets.get(key, "")).strip()
+        if val:
+            return val
     except (KeyError, FileNotFoundError, AttributeError):
+        pass
+    secrets_path = Path(__file__).resolve().parents[1] / ".streamlit" / "secrets.toml"
+    try:
+        with secrets_path.open("rb") as secrets_file:
+            secrets = tomllib.load(secrets_file)
+        return str(secrets.get(section, {}).get(key, "") or secrets.get(key, "")).strip()
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        logger.error("Could not read Streamlit secrets file %s: %s", secrets_path, exc)
         return ""
 
 
-SUPABASE_URL = _secret("SUPABASE_URL")
-SUPABASE_ANON_KEY = _secret("SUPABASE_ANON_KEY")
+def _supabase_config() -> tuple[str, str]:
+    return _secret("SUPABASE_URL"), _secret("SUPABASE_ANON_KEY")
 
-OAUTH_REDIRECT_URL = (
-    os.getenv("AUTH_REDIRECT_URL")
-    or _secret("redirect_uri", "google_oauth")
-    or "http://localhost:8501"
-)
+
+def _oauth_redirect_url() -> str:
+    return (
+        os.getenv("AUTH_REDIRECT_URL", "").strip()
+        or _secret("AUTH_REDIRECT_URL")
+        or _secret("redirect_uri", "google_oauth")
+        or "http://localhost:8501"
+    )
 
 
 def _missing_config() -> str | None:
-    if not SUPABASE_URL or not SUPABASE_ANON_KEY:
-        return "Supabase is not configured — set SUPABASE_URL and SUPABASE_ANON_KEY in .env or .streamlit/secrets.toml"
+    url, anon_key = _supabase_config()
+    missing = [name for name, value in (("SUPABASE_URL", url), ("SUPABASE_ANON_KEY", anon_key)) if not value]
+    if missing:
+        path = Path(__file__).resolve().parents[1] / ".streamlit" / "secrets.toml"
+        return f"Supabase config missing {', '.join(missing)}. Checked environment and {path}."
     return None
 
-
 @st.cache_resource
+def _cached_client(url: str, anon_key: str) -> Client:
+    """Keep auth storage alive across Streamlit reruns for PKCE callbacks."""
+    return create_client(url, anon_key)
+
+
 def get_client() -> Client | None:
-    """Cached singleton — preserves PKCE state across Streamlit reruns."""
-    if _missing_config():
+    """Get the cached client for the current Supabase configuration."""
+    url, anon_key = _supabase_config()
+    if not url or not anon_key:
         return None
-    return create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
+    return _cached_client(url, anon_key)
 
 
 def _session_dict(session, user) -> Dict[str, Any]:
@@ -86,7 +110,7 @@ def sign_up_with_password(email: str, password: str) -> Dict[str, Any]:
             return _session_dict(resp.session, resp.user)
         if resp.user:
             return {"pending_confirmation": True, "email": email}
-        return {"error": "Sign-up failed"}
+        return {"error": "Sign-Up failed"}
     except Exception as exc:
         logger.warning(f"sign_up failed: {exc}")
         return {"error": _humanize(exc)}
@@ -100,7 +124,7 @@ def google_oauth_url() -> Dict[str, Any]:
         resp = get_client().auth.sign_in_with_oauth(
             {
                 "provider": "google",
-                "options": {"redirect_to": OAUTH_REDIRECT_URL},
+                "options": {"redirect_to": _oauth_redirect_url()},
             }
         )
         return {"url": resp.url}
@@ -116,13 +140,10 @@ def exchange_code_for_session(auth_code: str) -> Dict[str, Any]:
         return {"error": err}
     client = get_client()
     try:
-        storage_key = f"{client.auth._storage_key}-code-verifier"
-        code_verifier = client.auth._storage.get_item(storage_key) or ""
         resp = client.auth.exchange_code_for_session(
             {
                 "auth_code": auth_code,
-                "code_verifier": code_verifier,
-                "redirect_to": OAUTH_REDIRECT_URL,
+                "redirect_to": _oauth_redirect_url(),
             }
         )
         if not resp.session or not resp.user:

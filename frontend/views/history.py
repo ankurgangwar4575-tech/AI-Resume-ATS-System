@@ -19,7 +19,7 @@ def render() -> None:
 
     access_token = st.session_state.get("access_token")
     if not access_token:
-        st.warning("⚠️ Sign in from the sidebar to view your history.")
+        st.warning("⚠️ Sign In to View Your History.")
         return
 
     try:

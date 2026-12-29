@@ -197,7 +197,7 @@ def render() -> None:
 
     access_token = st.session_state.get("access_token")
     if not access_token:
-        st.warning("⚠️ Sign in from the sidebar to analyze a resume.")
+        st.warning("⚠️ Sign In To Analyze Your Resume")
         return
 
     _, mid, _ = st.columns([1, 2, 1])

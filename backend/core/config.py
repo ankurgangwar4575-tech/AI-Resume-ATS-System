@@ -6,6 +6,12 @@ try:
 
     _ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
     load_dotenv(_ENV_PATH)
+    # The local Streamlit app keeps shared Supabase settings in this file.
+    # Load it here too so the FastAPI process can verify access tokens.
+    _STREAMLIT_SECRETS_PATH = (
+        Path(__file__).resolve().parents[2] / "frontend" / ".streamlit" / "secrets.toml"
+    )
+    load_dotenv(_STREAMLIT_SECRETS_PATH)
 except ImportError:
     pass
 

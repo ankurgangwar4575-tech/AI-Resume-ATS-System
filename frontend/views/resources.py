@@ -46,7 +46,7 @@ def render():
     with tab1:
         st.markdown("""
         **Software Development:**
-        - Programming languages (Python, Java, JavaScript)
+        - Programming languages (Python, C++, Java, JavaScript)
         - Frameworks (React, Django, Spring)
         - Tools (Git, Docker, Kubernetes)
         - Methodologies (Agile, Scrum, CI/CD)

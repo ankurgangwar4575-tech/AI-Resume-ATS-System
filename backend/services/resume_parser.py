@@ -1,5 +1,5 @@
 import io
-import magic
+import zipfile
 from typing import Tuple, Optional
 
 import pdfplumber
@@ -48,12 +48,26 @@ def validate_file(file_data: bytes, filename: str) -> Tuple[bool, str, Optional[
         return (
             False,
             "Uploaded file is empty...please check your file and try again!!",
+            None,
         )
 
-    try:
-        mime_type = magic.from_buffer(file_data, mime=True)
-    except Exception as e:
-        return False, f"Error detemining the file type : {e}", None
+    if file_data.startswith(b"%PDF-"):
+        mime_type = "application/pdf"
+    elif file_data.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
+        mime_type = "application/msword"
+    elif file_data.startswith(b"PK"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(file_data)) as archive:
+                is_docx = "word/document.xml" in archive.namelist()
+        except (zipfile.BadZipFile, OSError):
+            is_docx = False
+        mime_type = (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            if is_docx
+            else "application/octet-stream"
+        )
+    else:
+        mime_type = "application/octet-stream"
 
     if mime_type not in SUPPORTED_MIME_TYPES:
         supported = ", ".join(SUPPORTED_MIME_TYPES.keys()).upper()

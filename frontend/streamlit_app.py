@@ -1,5 +1,6 @@
 import streamlit as st
 import sys
+from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -94,11 +95,13 @@ with st.sidebar:
         tab_in, tab_up = st.tabs(["Sign in", "Sign up"])
 
         with tab_in:
-            with st.form("signin_form", clear_on_submit=False):
-                email = st.text_input("Email", key="signin_email")
-                password = st.text_input("Password", type="password", key="signin_pw")
-                submitted = st.form_submit_button("Sign in", use_container_width=True)
-            if submitted:
+            email = st.text_input(
+                "Email", placeholder="Enter your email", key="signin_email"
+            )
+            password = st.text_input(
+                "Password", placeholder="Enter your password", type="password", key="signin_pw"
+            )
+            if st.button("Sign in", use_container_width=True, key="signin_submit"):
                 result = supabase_client.sign_in_with_password(email, password)
                 if "error" in result:
                     st.session_state.auth_error = result["error"]
@@ -110,15 +113,18 @@ with st.sidebar:
                 st.rerun()
 
         with tab_up:
-            with st.form("signup_form", clear_on_submit=False):
-                email_up = st.text_input("Email", key="signup_email")
-                password_up = st.text_input(
-                    "Password (min 6 chars)", type="password", key="signup_pw"
-                )
-                submitted_up = st.form_submit_button(
-                    "Create account", use_container_width=True
-                )
-            if submitted_up:
+            email_up = st.text_input(
+                "Email", placeholder="Enter your email", key="signup_email"
+            )
+            password_up = st.text_input(
+                "Password (min 6 chars)",
+                placeholder="Create a password",
+                type="password",
+                key="signup_pw",
+            )
+            if st.button(
+                "Create account", use_container_width=True, key="signup_submit"
+            ):
                 result = supabase_client.sign_up_with_password(email_up, password_up)
                 if "error" in result:
                     st.session_state.auth_error = result["error"]
@@ -140,10 +146,13 @@ with st.sidebar:
         if "error" in oauth:
             st.caption(f"Google sign-in unavailable: {oauth['error']}")
         else:
-            st.link_button(
-                "Continue with Google",
-                url=oauth["url"],
-                use_container_width=True,
+            oauth_url = escape(oauth["url"], quote=True)
+            st.markdown(
+                f'<a href="{oauth_url}" target="_self" rel="noopener" '
+                'style="display:block;text-align:center;text-decoration:none;'
+                'padding:0.55rem 1rem;border:1px solid #d1d5db;border-radius:0.5rem;'
+                'color:inherit;background:transparent;">Continue with Google</a>',
+                unsafe_allow_html=True,
             )
 
 if st.session_state.current_view == "landing":
